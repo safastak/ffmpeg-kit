@@ -4603,6 +4603,85 @@ static inline int check_section_show_entries(int section_id)
             do_show_##varname = 1;                                      \
     } while (0)
 
+/*
+ * ffprobe's options and counters are thread-local and executions run on pooled threads, so an
+ * execution starts from whatever the previous one on its thread left behind unless they are reset
+ * here: a stale -select_streams hides streams, a stale -show_frames/-show_packets reads the whole
+ * file, and a stale read_intervals_nb walks an interval array that was freed at the end of the
+ * previous execution.
+ */
+static void ffprobe_var_cleanup(void) {
+    main_ffprobe_return_code = 0;
+
+    do_bitexact = 0;
+    do_count_frames = 0;
+    do_count_packets = 0;
+    do_read_frames  = 0;
+    do_read_packets = 0;
+    do_show_chapters = 0;
+    do_show_error   = 0;
+    do_show_format  = 0;
+    do_show_frames  = 0;
+    do_show_packets = 0;
+    do_show_programs = 0;
+    do_show_stream_groups = 0;
+    do_show_stream_group_components = 0;
+    do_show_streams = 0;
+    do_show_stream_disposition = 0;
+    do_show_stream_group_disposition = 0;
+    do_show_data    = 0;
+    do_show_program_version  = 0;
+    do_show_library_versions = 0;
+    do_show_pixel_formats = 0;
+    do_show_pixel_format_flags = 0;
+    do_show_pixel_format_components = 0;
+    do_show_log = 0;
+
+    do_show_chapter_tags = 0;
+    do_show_format_tags = 0;
+    do_show_frame_tags = 0;
+    do_show_program_tags = 0;
+    do_show_stream_group_tags = 0;
+    do_show_stream_tags = 0;
+    do_show_packet_tags = 0;
+
+    show_value_unit              = 0;
+    use_value_prefix             = 0;
+    use_byte_value_binary_prefix = 0;
+    use_value_sexagesimal_format = 0;
+    show_private_data            = 1;
+    show_optional_fields         = SHOW_OPTIONAL_FIELDS_AUTO;
+
+    /* String options are owned copies made by the option parser. */
+    av_freep(&output_format);
+    av_freep(&stream_specifier);
+    av_freep(&show_data_hash);
+
+    av_freep(&read_intervals);
+    read_intervals_nb = 0;
+    find_stream_info  = 1;
+
+    ffprobe_options = NULL;
+
+    input_filename = NULL;
+    print_input_filename = NULL;
+    iformat = NULL;
+    output_filename = NULL;
+
+    hash = NULL;
+
+    nb_streams = 0;
+    nb_streams_packets = NULL;
+    nb_streams_frames = NULL;
+    selected_streams = NULL;
+
+    next_registered_writer_idx = 0;
+
+    for (int i = 0; i < FF_ARRAY_ELEMS(sections); i++) {
+        sections[i].show_all_entries = 0;
+    }
+}
+
 int ffprobe_execute(int argc, char **argv)
 {
     char _program_name[] = "ffprobe";
@@ -4665,6 +4744,8 @@ int ffprobe_execute(int argc, char **argv)
             "read and decode the streams to fill missing information with heuristics" },
         { NULL, },
     };
+
+    ffprobe_var_cleanup();
 
     init_dynload();
 
